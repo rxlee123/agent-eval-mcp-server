@@ -6,6 +6,12 @@ Tools: `score_agent_eval` supports exact, substring, regex, JSON path, tool-call
 
 Run `python3 server.py`. JSON-RPC MCP methods are initialize, tools/list and tools/call. All evaluation data is processed locally.
 
+## Glama listing
+
+[![rxlee123/agent-eval-mcp-server MCP server](https://glama.ai/mcp/servers/rxlee123/agent-eval-mcp-server/badges/score.svg)](https://glama.ai/mcp/servers/rxlee123/agent-eval-mcp-server)
+
+Deploy or inspect the server from its Glama listing, or try it without installing anything in the [MCP Inspector](https://glama.ai/mcp/inspector).
+
 Product resources: [Agent Eval Diff](https://rxlee123.github.io/tools/agent-eval-diff.html) · [agent-eval-core](https://github.com/rxlee123/agent-eval-core) · [$19 AgentEval CI Pro Kit](https://rxlee3.gumroad.com/l/zslfej) · [$39 5-in-1 Suite](https://rxlee3.gumroad.com/l/qklfjg).
 
 MIT licensed.
