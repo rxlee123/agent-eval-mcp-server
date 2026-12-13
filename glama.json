@@ -1,0 +1,1 @@
+{"name":"agent-eval-mcp-server","description":"Offline golden evaluations and regression checks for AI agents","repository":"https://github.com/rxlee123/agent-eval-mcp-server","runtime":"python","command":"python3","args":["server.py"]}

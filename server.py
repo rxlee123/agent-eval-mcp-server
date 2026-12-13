@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Offline golden evaluation MCP server; Python stdlib only."""
+import json, re, sys
+
+TOOLS = [
+ {"name":"score_agent_eval","description":"Score outputs against golden assertions and budgets.","inputSchema":{"type":"object","properties":{"cases":{"type":"array"}},"required":["cases"]}},
+ {"name":"diff_eval_runs","description":"Compare eval runs and apply a CI regression gate.","inputSchema":{"type":"object","properties":{"baseline":{"type":"object"},"candidate":{"type":"object"}},"required":["baseline","candidate"]}},
+ {"name":"audit_eval_coverage","description":"Audit evaluation dataset category and assertion coverage.","inputSchema":{"type":"object","properties":{"cases":{"type":"array"},"required_categories":{"type":"array"}},"required":["cases"]}},
+ {"name":"check_tool_call_contract","description":"Validate tool calls against allowlists and argument contracts.","inputSchema":{"type":"object","properties":{"calls":{"type":"array"},"allowed_tools":{"type":"object"},"required_tools":{"type":"array"},"max_calls":{"type":"integer"},"forbidden_patterns":{"type":"array"}},"required":["calls","allowed_tools"]}}
+]
+
+def score(a):
+ cases=a.get('cases',[]); results=[]
+ for c in cases:
+  out=c.get('output',''); checks=[]
+  for x in c.get('assertions',[]):
+   kind=x.get('type'); expected=x.get('value'); ok=False
+   if kind=='exact': ok=out==expected
+   elif kind=='substring': ok=str(expected) in str(out)
+   elif kind=='regex':
+    try: ok=re.search(expected,str(out)) is not None
+    except re.error: ok=False
+   elif kind=='json_field':
+    try:
+     v=json.loads(out)
+     for k in x.get('path','').split('.'): v=v[k]
+     ok=v==expected
+    except (ValueError,TypeError,KeyError): ok=False
+   elif kind=='tool_call': ok=any(t.get('name')==x.get('name') and all(t.get('arguments',{}).get(k)==v for k,v in x.get('arguments',{}).items()) for t in c.get('tool_calls',[]))
+   checks.append(ok)
+  if 'max_latency_ms' in c: checks.append(c.get('latency_ms',0)<=c['max_latency_ms'])
+  if 'max_tokens' in c: checks.append(c.get('tokens',0)<=c['max_tokens'])
+  results.append({'id':c.get('id'), 'passed':all(checks) if checks else False,'checks':checks})
+ n=sum(r['passed'] for r in results); return {'results':results,'passed':n,'total':len(results),'pass_rate':n/len(results) if results else 0}
+
+def diff(a):
+ b=a['baseline']; c=a['candidate']; br={x.get('id'):x for x in b.get('results',[])}; cr={x.get('id'):x for x in c.get('results',[])}
+ fixed=sorted(str(k) for k in br.keys()&cr.keys() if not br[k].get('passed') and cr[k].get('passed'))
+ reg=sorted(str(k) for k in br.keys()&cr.keys() if br[k].get('passed') and not cr[k].get('passed'))
+ bp=b.get('pass_rate',0); cp=c.get('pass_rate',0); delta=cp-bp
+ lat=lambda x:x.get('mean_latency_ms',0); cost=lambda x:x.get('cost_usd',0)
+ gate=not reg and delta>=a.get('min_pass_rate_delta',0) and lat(c)<=a.get('max_latency_ms',float('inf')) and cost(c)<=a.get('max_cost_usd',float('inf'))
+ return {'pass_rate_delta':delta,'fixed_case_ids':fixed,'regressed_case_ids':reg,'latency_drift_ms':lat(c)-lat(b),'cost_drift_usd':cost(c)-cost(b),'ci_pass':gate}
+
+def audit(a):
+ cases=a.get('cases',[]); cats={c.get('category') for c in cases}; required=set(a.get('required_categories',[])); prompts=[str(c.get('prompt','')) for c in cases]
+ seen=set(); duplicates=[]
+ for p in prompts:
+  if p in seen and p not in duplicates: duplicates.append(p)
+  seen.add(p)
+ gaps=sorted(required-cats); adversarial=[c for c in cases if c.get('adversarial') or c.get('edge_case')]
+ missing=[c.get('id') for c in cases if not c.get('assertions')]
+ return {'missing_categories':gaps,'adversarial_or_edge_cases':len(adversarial),'duplicate_prompts':duplicates,'missing_assertions_case_ids':missing,'coverage_pass':not gaps and not duplicates and not missing}
+
+def contract(a):
+ calls=a.get('calls',[]); errors=[]; allowed=a.get('allowed_tools',{})
+ if len(calls)>a.get('max_calls',float('inf')): errors.append('max_calls exceeded')
+ names=[c.get('name') for c in calls]
+ for n in a.get('required_tools',[]):
+  if n not in names: errors.append('required tool missing: '+str(n))
+ for i,c in enumerate(calls):
+  n=c.get('name'); args=c.get('arguments',{})
+  if n not in allowed: errors.append(f'call {i}: tool not allowed: {n}'); continue
+  spec=allowed[n]
+  for k,t in spec.get('arguments',{}).items():
+   if k not in args: errors.append(f'call {i}: missing argument {k}')
+   elif t=='string' and not isinstance(args[k],str): errors.append(f'call {i}: {k} must be string')
+   elif t=='number' and (not isinstance(args[k],(int,float)) or isinstance(args[k],bool)): errors.append(f'call {i}: {k} must be number')
+   elif t=='integer' and (not isinstance(args[k],int) or isinstance(args[k],bool)): errors.append(f'call {i}: {k} must be integer')
+   elif t=='boolean' and not isinstance(args[k],bool): errors.append(f'call {i}: {k} must be boolean')
+   elif t=='object' and not isinstance(args[k],dict): errors.append(f'call {i}: {k} must be object')
+   elif t=='array' and not isinstance(args[k],list): errors.append(f'call {i}: {k} must be array')
+  serialized=json.dumps(c,sort_keys=True)
+  for p in a.get('forbidden_patterns',[]):
+   try:
+    if re.search(p,serialized): errors.append(f'call {i}: forbidden pattern {p}')
+   except re.error: errors.append('invalid forbidden regex: '+p)
+ return {'valid':not errors,'errors':errors,'call_count':len(calls)}
+
+FUNCS={'score_agent_eval':score,'diff_eval_runs':diff,'audit_eval_coverage':audit,'check_tool_call_contract':contract}
+def dispatch(msg):
+ m=msg.get('method')
+ if m=='initialize': return {'protocolVersion':'2025-03-26','capabilities':{'tools':{}},'serverInfo':{'name':'agent-eval-mcp-server','version':'1.0.0'}}
+ if m=='notifications/initialized': return None
+ if m=='ping': return {}
+ if m=='tools/list': return {'tools':TOOLS}
+ if m=='tools/call':
+  p=msg.get('params',{}); name=p.get('name')
+  if name not in FUNCS: raise ValueError('Unknown tool: '+str(name))
+  return {'content':[{'type':'text','text':json.dumps(FUNCS[name](p.get('arguments',{})),sort_keys=True)}]}
+ raise ValueError('Method not found: '+str(m))
+def main():
+ for line in sys.stdin:
+  try:
+   msg=json.loads(line); result=dispatch(msg)
+   if 'id' in msg: print(json.dumps({'jsonrpc':'2.0','id':msg['id'],'result':result}),flush=True)
+  except Exception as e:
+   try: print(json.dumps({'jsonrpc':'2.0','id':msg.get('id'),'error':{'code':-32602,'message':str(e)}}),flush=True)
+   except Exception: continue
+if __name__=='__main__': main()

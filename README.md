@@ -1,0 +1,11 @@
+# agent-eval-mcp-server
+
+Zero-dependency, offline MCP stdio server for golden evaluation and regression checks of AI agents (Python 3.10+).
+
+Tools: `score_agent_eval` supports exact, substring, regex, JSON path, tool-call assertions and latency/token limits; `diff_eval_runs` reports fixed/regressed cases and pass-rate, latency and cost drift with a CI gate; `audit_eval_coverage` finds category gaps, duplicate prompts, edge/adversarial cases and missing assertions; `check_tool_call_contract` validates allowed tools, required argument keys/types, forbidden patterns and call bounds.
+
+Run `python3 server.py`. JSON-RPC MCP methods are initialize, tools/list and tools/call. All evaluation data is processed locally.
+
+Product resources: [Agent Eval Diff](https://rxlee123.github.io/tools/agent-eval-diff.html) · [agent-eval-core](https://github.com/rxlee123/agent-eval-core) · [$19 AgentEval CI Pro Kit](https://rxlee3.gumroad.com/l/zslfej) · [$39 5-in-1 Suite](https://rxlee3.gumroad.com/l/qklfjg).
+
+MIT licensed.
