@@ -5,6 +5,11 @@
   "repository": "https://github.com/rxlee123/agent-eval-mcp-server",
   "runtime": "python",
   "command": "python3",
-  "args": ["server.py"],
-  "maintainers": ["rxlee123"]
+  "args": [
+    "server.py"
+  ],
+  "maintainers": [
+    "rxlee123"
+  ],
+  "license": "MIT"
 }

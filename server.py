@@ -80,16 +80,31 @@ def contract(a):
  return {'valid':not errors,'errors':errors,'call_count':len(calls)}
 
 FUNCS={'score_agent_eval':score,'diff_eval_runs':diff,'audit_eval_coverage':audit,'check_tool_call_contract':contract}
+__version__ = '1.0.4'
+DEFAULT_PROTOCOL = '2025-06-18'
+SUPPORTED = ('2025-11-25', DEFAULT_PROTOCOL, '2025-03-26', '2024-11-05')
+
 def dispatch(msg):
  m=msg.get('method')
- if m=='initialize': return {'protocolVersion':'2025-03-26','capabilities':{'tools':{}},'serverInfo':{'name':'agent-eval-mcp-server','version':'1.0.3'}}
+ if m=='initialize':
+  version=msg.get('params',{}).get('protocolVersion')
+  return {'protocolVersion':version if version in SUPPORTED else DEFAULT_PROTOCOL,
+          'capabilities':{'tools':{'listChanged':False}},
+          'serverInfo':{'name':'agent-eval-mcp-server','version':__version__}}
  if m=='notifications/initialized': return None
  if m=='ping': return {}
  if m=='tools/list': return {'tools':TOOLS}
  if m=='tools/call':
   p=msg.get('params',{}); name=p.get('name')
   if name not in FUNCS: raise ValueError('Unknown tool: '+str(name))
-  return {'content':[{'type':'text','text':json.dumps(FUNCS[name](p.get('arguments',{})),sort_keys=True)}]}
+  args=p.get('arguments',{})
+  if not isinstance(args,dict): raise ValueError('Expected object arguments')
+  try:
+   payload=FUNCS[name](args)
+   return {'content':[{'type':'text','text':json.dumps(payload,sort_keys=True)}],
+           'structuredContent':payload,'isError':False}
+  except Exception:
+   return {'content':[{'type':'text','text':'Tool failed'}],'isError':True}
  raise ValueError('Method not found: '+str(m))
 def main():
  for line in sys.stdin:

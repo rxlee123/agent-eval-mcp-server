@@ -1,5 +1,11 @@
 # agent-eval-mcp-server
 
+Run v1.0.4 over stdio:
+
+```sh
+docker run --rm -i ghcr.io/rxlee123/agent-eval-mcp-server:1.0.4
+```
+
 Zero-dependency, offline MCP stdio server for golden evaluation and regression checks of AI agents (Python 3.10+).
 
 Tools: `score_agent_eval` supports exact, substring, regex, JSON path, tool-call assertions and latency/token limits; `diff_eval_runs` reports fixed/regressed cases and pass-rate, latency and cost drift with a CI gate; `audit_eval_coverage` finds category gaps, duplicate prompts, edge/adversarial cases and missing assertions; `check_tool_call_contract` validates allowed tools, required argument keys/types, forbidden patterns and call bounds.

@@ -16,4 +16,13 @@ class Tools(unittest.TestCase):
   for i,n,args in [(3,'score_agent_eval',{'cases':[]}),(4,'diff_eval_runs',{'baseline':{},'candidate':{}}),(5,'audit_eval_coverage',{'cases':[]}),(6,'check_tool_call_contract',{'calls':[],'allowed_tools':{}})]: msgs.append({'jsonrpc':'2.0','id':i,'method':'tools/call','params':{'name':n,'arguments':args}})
   p=subprocess.run([sys.executable,SERVER],input='\n'.join(json.dumps(x) for x in msgs)+'\n{bad\n'+json.dumps({'jsonrpc':'2.0','id':7,'method':'tools/list'})+'\n',text=True,capture_output=True)
   out=[json.loads(x) for x in p.stdout.splitlines()]; self.assertEqual(len(out),8); self.assertEqual(len(out[1]['result']['tools']),4); self.assertIn('error',out[6]); self.assertIn('result',out[7])
+  init=out[0]['result']
+  self.assertEqual(init['serverInfo']['version'],'1.0.4')
+  self.assertIs(init['capabilities']['tools']['listChanged'],False)
+  for response in out[2:6]:
+   result=response['result']
+   self.assertIs(result['isError'],False)
+   self.assertIsInstance(result['structuredContent'],dict)
+   self.assertEqual(json.loads(result['content'][0]['text']),result['structuredContent'])
+
 if __name__=='__main__': unittest.main()

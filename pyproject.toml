@@ -1,6 +1,6 @@
 [project]
 name = "agent-eval-mcp-server"
-version = "1.0.3"
+version = "1.0.4"
 description = "Offline golden eval and regression MCP server"
 requires-python = ">=3.10"
 readme = "README.md"
