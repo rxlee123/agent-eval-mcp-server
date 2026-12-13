@@ -1,5 +1,7 @@
 # agent-eval-mcp-server
 
+<img src="assets/logo-400.png" alt="agent-eval-mcp-server logo" width="96" height="96">
+
 Run v1.0.4 over stdio:
 
 ```sh
