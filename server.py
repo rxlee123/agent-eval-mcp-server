@@ -82,7 +82,7 @@ def contract(a):
 FUNCS={'score_agent_eval':score,'diff_eval_runs':diff,'audit_eval_coverage':audit,'check_tool_call_contract':contract}
 def dispatch(msg):
  m=msg.get('method')
- if m=='initialize': return {'protocolVersion':'2025-03-26','capabilities':{'tools':{}},'serverInfo':{'name':'agent-eval-mcp-server','version':'1.0.0'}}
+ if m=='initialize': return {'protocolVersion':'2025-03-26','capabilities':{'tools':{}},'serverInfo':{'name':'agent-eval-mcp-server','version':'1.0.2'}}
  if m=='notifications/initialized': return None
  if m=='ping': return {}
  if m=='tools/list': return {'tools':TOOLS}
