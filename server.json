@@ -15,5 +15,6 @@
   "repository": {
     "url": "https://github.com/rxlee123/agent-eval-mcp-server",
     "source": "github"
-  }
+  },
+  "title": "Agent Eval MCP Server"
 }
