@@ -2,10 +2,10 @@
 
 <img src="assets/logo-400.png" alt="agent-eval-mcp-server logo" width="96" height="96">
 
-Run v1.0.4 over stdio:
+Run v1.0.5 over stdio:
 
 ```sh
-docker run --rm -i ghcr.io/rxlee123/agent-eval-mcp-server:1.0.4
+docker run --rm -i ghcr.io/rxlee123/agent-eval-mcp-server:1.0.5
 ```
 
 Zero-dependency, offline MCP stdio server for golden evaluation and regression checks of AI agents (Python 3.10+).

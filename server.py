@@ -2,11 +2,120 @@
 """Offline golden evaluation MCP server; Python stdlib only."""
 import json, re, sys
 
+def _field(kind, description, example, **schema):
+    if kind:
+        schema['type'] = kind
+    return dict(schema, description=description, examples=[example])
+
+
+def _record(description, example, **properties):
+    return _field('object', description, example, properties=properties, additionalProperties=True)
+
+
+def _array(description, item):
+    return _field('array', description, [item['examples'][0]], items=item)
+
+
+def _tool(name, description, required, **properties):
+    example = {k: v['examples'][0] for k, v in properties.items()}
+    schema = _field('object', f'Arguments for {name}.', example, properties=properties,
+                    required=required, additionalProperties=False)
+    return {'name': name, 'description': description, 'inputSchema': schema}
+
+
+_CALL = _record(
+    'One recorded invocation. Supply the argument object directly.',
+    {'name': 'lookup', 'arguments': {'city': 'Oslo'}},
+    name=_field('string', 'Exact case-sensitive name of the invoked tool.', 'lookup'),
+    arguments=_field('object', 'Actual named inputs. Omitted arguments default to an empty object.', {'city': 'Oslo'}),
+)
+_ASSERTION = _record(
+    'A single check. Provide value for output checks or name and optional arguments for tool_call.',
+    {'type': 'json_field', 'path': 'data.city', 'value': 'Oslo'},
+    type=_field('string', 'Choose exact, substring, regex, json_field or tool_call. Unknown kinds fail.', 'json_field'),
+    value=_field(None, 'Expected text for exact or substring, Python pattern for regex, or decoded value for json_field.', 'Oslo'),
+    path=_field('string', 'For json_field, traverse dot-separated object keys. Invalid JSON or missing keys fail the check.', 'data.city'),
+    name=_field('string', 'For tool_call, at least one recorded call must match this name exactly.', 'lookup'),
+    arguments=_field('object', 'For tool_call, compare these key values on the same call. Extra inputs are allowed.', {'city': 'Oslo'}),
+)
+_SCORE_CASE = _record(
+    'One observed response. Include at least one assertion or budget, otherwise the case fails.',
+    {'id': 'city', 'output': '{"data":{"city":"Oslo"}}', 'assertions': [_ASSERTION['examples'][0]]},
+    id=_field('string', 'Stable case label returned in results. Reuse across runs for matching.', 'city'),
+    output=_field('string', 'Observed response text. Supply serialized JSON for json_field checks.', '{"data":{"city":"Oslo"}}'),
+    assertions=_array('Checks applied in order before latency and token checks. All must pass.', _ASSERTION),
+    max_latency_ms=_field('number', 'Inclusive case latency cap in milliseconds. Omit to skip this check.', 500),
+    latency_ms=_field('number', 'Measured case duration in milliseconds. Missing measurements count as zero.', 340),
+    max_tokens=_field('integer', 'Inclusive case token cap. Omit to disable the token check.', 100),
+    tokens=_field('integer', 'Observed token usage for this response. Defaults to zero when omitted.', 60),
+    tool_calls=_array('Recorded trace searched by tool_call assertions. No tools are executed.', _CALL),
+)
+_RESULT = _record(
+    'A scored case from score_agent_eval.', {'id': 'city', 'passed': True},
+    id=_field(None, 'Unique scalar shared between runs. Later duplicate IDs overwrite earlier ones.', 'city'),
+    passed=_field('boolean', 'True if all checks passed. Missing flags count as failures in comparisons.', True),
+)
+
+
+def _run(description, passed):
+    return _record(
+        description, {'pass_rate': float(passed), 'results': [{'id': 'city', 'passed': passed}]},
+        results=_array('Only IDs present in both runs contribute to fixed and regressed lists.', _RESULT),
+        pass_rate=_field('number', 'Fraction passing from 0 to 1. Defaults to zero and is never inferred from results.', 0.95),
+        mean_latency_ms=_field('number', 'Run-wide mean duration in milliseconds. Defaults to zero.', 340),
+        cost_usd=_field('number', 'Total run cost in USD. Defaults to zero.', 0.08),
+    )
+
+
+_DATASET_CASE = _record(
+    'One dataset entry before scoring.',
+    {'id': 'city', 'category': 'geography', 'prompt': 'Capital of Norway?', 'assertions': [{'type': 'exact', 'value': 'Oslo'}]},
+    id=_field(None, 'Label reported when this entry lacks assertions. Omission yields null.', 'city'),
+    category=_field('string', 'Exact category label used to satisfy required_categories.', 'geography'),
+    prompt=_field('string', 'Prompt compared verbatim for duplicates. Missing prompts count as empty strings.', 'Capital of Norway?'),
+    assertions=_array('Provide at least one check to avoid a missing assertion finding.',
+                      _field('object', 'Only presence is audited. Use score_agent_eval to evaluate the check.', {'type': 'exact', 'value': 'Oslo'})),
+    adversarial=_field('boolean', 'Mark an adversarial example for the combined count. Optional for coverage_pass.', False),
+    edge_case=_field('boolean', 'Mark a boundary example. Entries with both flags count once.', True),
+)
+_CONTRACT = _record(
+    'Rules for one allowed tool. An empty object permits any arguments.', {'arguments': {'city': 'string'}},
+    arguments=_field('object', 'Map every required input name to its type. Extra inputs are permitted.', {'city': 'string'},
+                     additionalProperties=_field('string', 'Use string, number, integer, boolean, object or array. Other labels check presence only.', 'string')),
+)
+
 TOOLS = [
- {"name":"score_agent_eval","description":"Score outputs against golden assertions and budgets.","inputSchema":{"type":"object","description":"Arguments for scoring evaluation cases.","properties":{"cases":{"type":"array","description":"Evaluation cases with observed outputs and assertions.","items":{"type":"object","description":"One evaluation case.","properties":{"id":{"type":"string","description":"Optional case identifier."},"output":{"type":"string","description":"Observed output."},"assertions":{"type":"array","description":"Assertions applied to this output.","items":{"type":"object","description":"Assertion definition.","properties":{"type":{"type":"string","description":"Assertion kind: exact, substring, regex, json_field, or tool_call."},"value":{"description":"Expected value."},"path":{"type":"string","description":"Dot-separated JSON path for json_field assertions."},"name":{"type":"string","description":"Tool name for tool_call assertions."},"arguments":{"type":"object","description":"Expected tool arguments."}},"additionalProperties":True}},"max_latency_ms":{"type":"number","description":"Optional latency limit in milliseconds."},"latency_ms":{"type":"number","description":"Observed latency in milliseconds."},"max_tokens":{"type":"integer","description":"Optional token limit."},"tokens":{"type":"integer","description":"Observed token count."},"tool_calls":{"type":"array","description":"Observed tool calls.","items":{"type":"object","description":"Observed call.","properties":{"name":{"type":"string","description":"Tool name."},"arguments":{"type":"object","description":"Tool arguments."}},"additionalProperties":True}}},"additionalProperties":True}}},"required":["cases"],"additionalProperties":False}},
- {"name":"diff_eval_runs","description":"Compare eval runs and apply a CI regression gate.","inputSchema":{"type":"object","description":"Baseline, candidate, and optional regression limits.","properties":{"baseline":{"type":"object","description":"Baseline run summary.","properties":{"results":{"type":"array","description":"Case results.","items":{"type":"object","description":"One case result.","properties":{"id":{"description":"Case identifier."},"passed":{"type":"boolean","description":"Whether it passed."}},"additionalProperties":True}},"pass_rate":{"type":"number","description":"Run pass rate."},"mean_latency_ms":{"type":"number","description":"Mean latency in milliseconds."},"cost_usd":{"type":"number","description":"Run cost in USD."}},"additionalProperties":True},"candidate":{"type":"object","description":"Candidate run summary with the baseline shape.","properties":{"results":{"type":"array","description":"Case results.","items":{"type":"object","description":"One case result.","properties":{"id":{"description":"Case identifier."},"passed":{"type":"boolean","description":"Whether it passed."}},"additionalProperties":True}},"pass_rate":{"type":"number","description":"Run pass rate."},"mean_latency_ms":{"type":"number","description":"Mean latency in milliseconds."},"cost_usd":{"type":"number","description":"Run cost in USD."}},"additionalProperties":True},"min_pass_rate_delta":{"type":"number","description":"Minimum pass-rate change required."},"max_latency_ms":{"type":"number","description":"Maximum candidate mean latency."},"max_cost_usd":{"type":"number","description":"Maximum candidate cost in USD."}},"required":["baseline","candidate"],"additionalProperties":False}},
- {"name":"audit_eval_coverage","description":"Audit evaluation dataset category and assertion coverage.","inputSchema":{"type":"object","description":"Cases and categories required for coverage.","properties":{"cases":{"type":"array","description":"Evaluation dataset cases.","items":{"type":"object","description":"One dataset case.","properties":{"id":{"description":"Optional case identifier."},"category":{"type":"string","description":"Case category."},"prompt":{"type":"string","description":"Prompt used to identify duplicates."},"assertions":{"type":"array","description":"Assertions for this case.","items":{"type":"object","description":"An assertion."}},"adversarial":{"type":"boolean","description":"Whether this is adversarial."},"edge_case":{"type":"boolean","description":"Whether this is an edge case."}},"additionalProperties":True}},"required_categories":{"type":"array","description":"Categories that must be present.","items":{"type":"string","description":"Required category."}}},"required":["cases"],"additionalProperties":False}},
- {"name":"check_tool_call_contract","description":"Validate tool calls against allowlists and argument contracts.","inputSchema":{"type":"object","description":"Calls, allowlisted tool contracts, and optional restrictions.","properties":{"calls":{"type":"array","description":"Tool calls to validate.","items":{"type":"object","description":"A tool call.","properties":{"name":{"type":"string","description":"Tool name."},"arguments":{"type":"object","description":"Arguments passed to the tool."}},"additionalProperties":True}},"allowed_tools":{"type":"object","description":"Map of permitted tool names to argument contracts.","additionalProperties":{"type":"object","description":"Allowed tool contract.","properties":{"arguments":{"type":"object","description":"Map of argument names to expected types.","additionalProperties":{"type":"string","description":"Expected type name."}}},"additionalProperties":True}},"required_tools":{"type":"array","description":"Tools that must be called.","items":{"type":"string","description":"Required tool name."}},"max_calls":{"type":"integer","description":"Maximum call count."},"forbidden_patterns":{"type":"array","description":"Regex patterns disallowed in serialized calls.","items":{"type":"string","description":"Forbidden regex."}}},"required":["calls","allowed_tools"],"additionalProperties":False}}
+    _tool('score_agent_eval',
+          'Score one run of observed outputs against golden assertions and optional per-case budgets. '
+          'Returns ordered checks, case verdicts, passed and total counts and a fractional pass_rate. '
+          'Inspect false checks for mismatches or invalid regexes. Use diff_eval_runs to compare two summaries.',
+          ['cases'], cases=_array('Observed cases in result order. An empty batch returns pass_rate zero.', _SCORE_CASE)),
+    _tool('diff_eval_runs',
+          'Compare two scored summaries from score_agent_eval for a CI gate. Returns candidate minus baseline deltas, '
+          'fixed and regressed IDs and ci_pass. Any regression fails the gate. Supply run metrics explicitly to avoid zero defaults.',
+          ['baseline', 'candidate'],
+          baseline=_run('Reference summary from the earlier run, with optional latency and cost.', False),
+          candidate=_run('New run to gate. Match baseline IDs and include metrics for each enabled cap.', True),
+          min_pass_rate_delta=_field('number', 'Minimum candidate minus baseline pass fraction. Zero by default. Use -0.02 to allow a two-point drop.', 0),
+          max_latency_ms=_field('number', 'Inclusive cap on candidate mean milliseconds, independent of drift. Omit for no cap.', 500),
+          max_cost_usd=_field('number', 'Inclusive cap on total candidate USD spend. Omit for no cap.', 1)),
+    _tool('audit_eval_coverage',
+          'Inspect a dataset before running score_agent_eval. Returns missing categories, duplicate prompts and IDs lacking '
+          'assertions. Resolve all three to get coverage_pass. The adversarial or edge count is informational.',
+          ['cases'], cases=_array('Dataset entries to inspect without running any assertions.', _DATASET_CASE),
+          required_categories=_array('Each listed category must occur at least once. Omit to skip category checks.',
+                                     _field('string', 'Case-sensitive label matching a case category.', 'geography'))),
+    _tool('check_tool_call_contract',
+          'Validate a recorded call trace against an allowlist and required argument types without executing tools. '
+          'Returns valid, call_count and errors. Use zero-based call indices to locate violations. '
+          'For a single expected call inside a scored case use score_agent_eval.',
+          ['calls', 'allowed_tools'], calls=_array('Recorded invocations in trace order, including repeated calls.', _CALL),
+          allowed_tools=_field('object', 'Map exact permitted names to contracts. Unlisted calls fail and skip argument and pattern checks.',
+                               {'lookup': _CONTRACT['examples'][0]}, additionalProperties=_CONTRACT),
+          required_tools=_array('Names that must occur at least once in the trace.', _field('string', 'Exact tool name to require and include in allowed_tools.', 'lookup')),
+          max_calls=_field('integer', 'Inclusive limit on total recorded calls. Omit for unlimited calls.', 3),
+          forbidden_patterns=_array('Search each allowed call as sorted-key JSON. Matches and invalid patterns produce errors.',
+                                    _field('string', 'Python regular expression to reject in a serialized call.', 'unavailable'))),
 ]
 for tool in TOOLS:
  tool["annotations"] = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
@@ -80,7 +189,7 @@ def contract(a):
  return {'valid':not errors,'errors':errors,'call_count':len(calls)}
 
 FUNCS={'score_agent_eval':score,'diff_eval_runs':diff,'audit_eval_coverage':audit,'check_tool_call_contract':contract}
-__version__ = '1.0.4'
+__version__ = '1.0.5'
 DEFAULT_PROTOCOL = '2025-06-18'
 SUPPORTED = ('2025-11-25', DEFAULT_PROTOCOL, '2025-03-26', '2024-11-05')
 
