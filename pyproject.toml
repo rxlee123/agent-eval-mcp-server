@@ -7,5 +7,10 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 
+[project.urls]
+Homepage = "https://rxlee123.github.io/tools/agent-eval-diff.html"
+Repository = "https://github.com/rxlee123/agent-eval-mcp-server"
+Documentation = "https://github.com/rxlee123/agent-eval-mcp-server#readme"
+
 [tool.unittest]
 start-directory = "tests"
