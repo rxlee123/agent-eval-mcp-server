@@ -2,6 +2,8 @@
 
 <img src="assets/logo-400.png" alt="agent-eval-mcp-server logo" width="96" height="96">
 
+**Official MCP Registry:** `io.github.rxlee123/agent-eval-mcp-server`
+
 Run v1.0.5 over stdio:
 
 ```sh
