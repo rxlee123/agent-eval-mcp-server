@@ -18,6 +18,8 @@ Run `python3 server.py`. JSON-RPC MCP methods are initialize, tools/list and too
 
 If an agent picks the wrong tool, review the descriptions it sees in `tools/list` with the [MCP TDQS Scorer](https://rxlee123.github.io/tools/mcp-tdqs-scorer.html) or the [offline Python CLI](https://gist.github.com/rxlee123/2a8983b7045db001c60e654a8358eb1c).
 
+Planning a comparison? The [Agent Eval Power Calculator](https://gist.github.com/rxlee123/4bc55aa1eb02680cf772154713ea29e0) estimates independent sample counts and run costs locally with Python 3.10+.
+
 ## Glama listing
 
 [![rxlee123/agent-eval-mcp-server MCP server](https://glama.ai/mcp/servers/rxlee123/agent-eval-mcp-server/badges/score.svg)](https://glama.ai/mcp/servers/rxlee123/agent-eval-mcp-server)
