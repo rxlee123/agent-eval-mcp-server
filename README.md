@@ -26,4 +26,6 @@ Deploy or inspect the server from its Glama listing, or try it without installin
 
 Product resources: [Agent Eval Diff](https://rxlee123.github.io/tools/agent-eval-diff.html) · [agent-eval-core](https://github.com/rxlee123/agent-eval-core) · [$19 AgentEval CI Pro Kit](https://rxlee3.gumroad.com/l/zslfej) · [$39 5-in-1 Suite](https://rxlee3.gumroad.com/l/qklfjg).
 
+The [7-in-1 All-Access Suite ($49)](https://rxlee3.gumroad.com/l/memccg) saves $80 compared with buying all seven kits separately.
+
 MIT licensed.
