@@ -20,6 +20,8 @@ If an agent picks the wrong tool, review the descriptions it sees in `tools/list
 
 Planning a comparison? The [Agent Eval Power Calculator](https://gist.github.com/rxlee123/4bc55aa1eb02680cf772154713ea29e0) estimates independent sample counts and run costs locally with Python 3.10+.
 
+Prefer a browser? Try the [AI Agent Eval Sample-Size & CI Cost Planner](https://rxlee123.github.io/tools/agent-eval-suite-planner.html).
+
 ## Glama listing
 
 [![rxlee123/agent-eval-mcp-server MCP server](https://glama.ai/mcp/servers/rxlee123/agent-eval-mcp-server/badges/score.svg)](https://glama.ai/mcp/servers/rxlee123/agent-eval-mcp-server)
