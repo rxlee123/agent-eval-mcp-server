@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "agent-eval-mcp-server"
 version = "1.0.5"
@@ -11,6 +15,9 @@ license-files = ["LICENSE"]
 Homepage = "https://rxlee123.github.io/tools/agent-eval-diff.html"
 Repository = "https://github.com/rxlee123/agent-eval-mcp-server"
 Documentation = "https://github.com/rxlee123/agent-eval-mcp-server#readme"
+
+[tool.setuptools]
+py-modules = ["server"]
 
 [tool.unittest]
 start-directory = "tests"
